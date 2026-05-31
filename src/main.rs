@@ -50,6 +50,25 @@ struct Cli {
     /// Write the raw command stream to this file instead of the printer.
     #[arg(long, value_name = "FILE")]
     dry_run: Option<PathBuf>,
+
+    /// Raw / margin-bypass mode: image must be exactly 128 px tall and is
+    /// mapped one-to-one across the entire head (including side-margin pins
+    /// that normally fall outside the tape's printable area). Use only for
+    /// experimentation.
+    #[arg(long)]
+    raw: bool,
+
+    /// Borderless preset: shorthand for `--extra-pins 7` (~1 mm). Empirically
+    /// the head can print ~7 pins into the side margins, eliminating the
+    /// visible white border on TZe tape. Not guaranteed by Brother.
+    #[arg(long)]
+    borderless: bool,
+
+    /// Reduce the side margins by this many pins each (extends the printable
+    /// area by 2N centred). 0 = Brother spec. Overrides --borderless if both
+    /// are given.
+    #[arg(long)]
+    extra_pins: Option<u16>,
 }
 
 fn main() -> ExitCode {
@@ -80,6 +99,8 @@ fn run(cli: Cli) -> Result<()> {
         None => None,
     };
 
+    let extra_pins = cli.extra_pins.unwrap_or(if cli.borderless { 7 } else { 0 });
+
     let opts = PrintOptions {
         threshold: cli.threshold,
         auto_cut: !cli.no_cut,
@@ -87,6 +108,8 @@ fn run(cli: Cli) -> Result<()> {
         chain_print: cli.chain,
         margin_dots: margin_mm_to_dots(cli.margin_mm),
         tape,
+        raw_full_width: cli.raw,
+        extra_pins,
     };
 
     let mut sink: Box<dyn Sink> = match &cli.dry_run {

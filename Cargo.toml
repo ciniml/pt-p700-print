@@ -19,3 +19,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 thiserror = "2"
+
+[dev-dependencies]
+# Used only by the gen_test_image example to produce QR-code fixtures.
+qrcode = { version = "0.14", default-features = false, features = ["image"] }

@@ -64,6 +64,16 @@ pub struct PrintOptions {
     /// Tape width. `None` = auto-detect from the printer status (required when
     /// the sink can't be queried, e.g. dry-run to a file).
     pub tape: Option<TapeWidth>,
+    /// Raw / margin-bypass mode. Requires the image to be exactly 128 px tall
+    /// and writes every head pin directly — including the side-margin pins
+    /// that normally fall outside the tape's printable area. For
+    /// experimentation only.
+    pub raw_full_width: bool,
+    /// Reduce the side margins by this many pins each, extending the printable
+    /// area by `2 * extra_pins` (centred). 0 = Brother's spec. Empirically the
+    /// head can drive up to ~7 extra pins per side (~1 mm) — NOT guaranteed
+    /// by Brother. Ignored in raw mode.
+    pub extra_pins: u16,
 }
 
 impl Default for PrintOptions {
@@ -75,6 +85,8 @@ impl Default for PrintOptions {
             chain_print: false,
             margin_dots: MIN_MARGIN_DOTS,
             tape: None,
+            raw_full_width: false,
+            extra_pins: 0,
         }
     }
 }
@@ -121,7 +133,11 @@ pub fn print_image(
     };
 
     // 3. Encode the image and build the page.
-    let lines = raster::encode(img, tape, opts.threshold)?;
+    let lines = if opts.raw_full_width {
+        raster::encode_raw(img, opts.threshold)?
+    } else {
+        raster::encode(img, tape, opts.threshold, opts.extra_pins)?
+    };
     let mut job = Vec::new();
     command::switch_to_raster_mode(&mut job);
     command::print_info(&mut job, media_type, tape, lines.len() as u32, true);
