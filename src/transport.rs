@@ -139,10 +139,29 @@ impl Sink for UsbSink {
     }
 
     fn read_status(&mut self) -> Result<Option<Status>, TransportError> {
+        // Accumulate up to STATUS_LEN bytes across multiple bulk reads.
+        //
+        // The PT-P700 sometimes terminates a status transfer with a
+        // zero-length packet (libusb returns `Ok(0)`), and a single bulk
+        // read may also come back short of 32 bytes. Skip ZLPs, bound the
+        // total wait by `self.timeout`, and only error if we never see a
+        // complete block.
+        use std::time::Instant;
         let mut buf = [0u8; STATUS_LEN];
-        let n = self.handle.read_bulk(self.ep_in, &mut buf, self.timeout)?;
-        if n < STATUS_LEN {
-            return Err(TransportError::ShortStatus(n));
+        let mut filled = 0;
+        let deadline = Instant::now() + self.timeout;
+        while filled < STATUS_LEN {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(TransportError::ShortStatus(filled));
+            }
+            let n = self
+                .handle
+                .read_bulk(self.ep_in, &mut buf[filled..], remaining)?;
+            if n == 0 {
+                continue; // ZLP — keep waiting for the next packet
+            }
+            filled += n;
         }
         Ok(Some(Status::parse(&buf)?))
     }
