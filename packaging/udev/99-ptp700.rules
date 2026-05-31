@@ -1,0 +1,12 @@
+# udev rule for the Brother PT-P700 label printer.
+#
+# Grants non-root access to the device so this tool can talk to it via
+# libusb. Install with:
+#   sudo cp packaging/udev/99-ptp700.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#
+# TAG+="uaccess" lets systemd-logind grant an ACL to the locally logged-in
+# user (the modern desktop path). The MODE/GROUP fallback covers non-logind
+# systems: add yourself to the `plugdev` group there.
+
+SUBSYSTEM=="usb", ATTRS{idVendor}=="04f9", ATTRS{idProduct}=="2061", MODE="0660", GROUP="plugdev", TAG+="uaccess"

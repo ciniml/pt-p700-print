@@ -1,0 +1,21 @@
+[package]
+name = "pt-p700-print"
+version = "0.1.0"
+edition = "2021"
+description = "Driverless dot-by-dot raster printing for the Brother PT-P700 label printer"
+license = "MIT"
+
+[lib]
+name = "pt_p700_print"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pt-p700-print"
+path = "src/main.rs"
+
+[dependencies]
+rusb = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+thiserror = "2"
