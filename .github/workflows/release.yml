@@ -1,0 +1,101 @@
+name: Release
+
+# Triggered on semver-ish tag pushes (`v1.0.2`, `v0.3.0`, etc.). Also runnable
+# manually via the Actions tab for build smoke-testing — in that case the
+# build artifacts are uploaded but no GitHub Release is created.
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build Linux (Ubuntu 24.04, x86_64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libusb headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libusb-1.0-0-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --bin pt-p700-print
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp target/release/pt-p700-print dist/
+          cp README.md dist/
+          cp packaging/udev/99-ptp700.rules dist/
+          cp packaging/install.sh dist/
+          tar -czf "pt-p700-print-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" -C dist .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pt-p700-print-linux-x86_64
+          path: pt-p700-print-*-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (x64, MSVC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary (vendored libusb)
+        run: cargo build --release --bin pt-p700-print --features vendored-libusb --target x86_64-pc-windows-msvc
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target\x86_64-pc-windows-msvc\release\pt-p700-print.exe dist\
+          Copy-Item README.md dist\
+          Compress-Archive -Path dist\* -DestinationPath "pt-p700-print-$env:GITHUB_REF_NAME-windows-x86_64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pt-p700-print-windows-x86_64
+          path: pt-p700-print-*-windows-x86_64.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    # Only publish a release for tag pushes; workflow_dispatch runs leave the
+    # artifacts available for download from the Actions tab but don't create
+    # a Release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/pt-p700-print-*-linux-x86_64.tar.gz
+            artifacts/pt-p700-print-*-windows-x86_64.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true

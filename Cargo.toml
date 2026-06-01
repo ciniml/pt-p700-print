@@ -13,6 +13,12 @@ path = "src/lib.rs"
 name = "pt-p700-print"
 path = "src/main.rs"
 
+[features]
+# Builds libusb from source instead of linking the system one. Used by the
+# Windows CI build (where libusb isn't preinstalled on the runner). Linux
+# builds typically link the system libusb-1.0-0-dev package instead.
+vendored-libusb = ["rusb/vendored"]
+
 [dependencies]
 rusb = "0.9"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
